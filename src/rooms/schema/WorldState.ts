@@ -13,6 +13,7 @@ export const PlayerState = schema(
     z: t.float64().default(0),
     yaw: t.float32().default(0), // heading, rad
     speed: t.float32().default(0), // m/s, for the walk animation and dead reckoning
+    act: t.string().default(""), // pool job: "tool|gesture|pitch|carry", "" = empty-handed
     userId: t.string().default(""), // Boxity account id ("" = guest)
     outfitKey: t.string().default(""), // the look Boxity verified ("" = use `avatar`)
     emote: t.string().default(""), // "emoteId:startedAtMs", "" = none

@@ -9,7 +9,11 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 const isId = (v: unknown): v is string => typeof v === "string" && ID_PATTERN.test(v);
 
-// `pose` { x, y, z, yaw, speed }: feet position (m), heading (rad) and ground speed (m/s).
+// "tool|gesture|pitch|carry" (client level/index.js `action`), "" outside a job.
+const ACT = /^[A-Za-z]{0,16}\|[a-z]{0,8}\|-?\d{1,2}\|[01]$/;
+
+// `pose` { x, y, z, yaw, speed, act? }: feet position (m), heading (rad), ground speed (m/s) and
+// what they are doing with their tool.
 export function applyPose(p: PlayerState, msg: unknown): void {
   if (!msg || typeof msg !== "object") return;
   const m = msg as Record<string, unknown>;
@@ -19,6 +23,7 @@ export function applyPose(p: PlayerState, msg: unknown): void {
   if (finite(m.z)) p.z = clamp(m.z, -b.xy, b.xy);
   if (finite(m.yaw)) p.yaw = Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw));
   if (finite(m.speed)) p.speed = clamp(m.speed, 0, b.speed);
+  if (typeof m.act === "string" && (m.act === "" || ACT.test(m.act))) p.act = m.act;
 }
 
 // `loadout` { pet, badge? }: the equipped robot's id ("" = none) and the name-tag badge (Franchise
