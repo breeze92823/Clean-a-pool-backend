@@ -7,8 +7,8 @@ import { LEADERBOARD_STATS } from "./constants.js";
 // unreachable URI must degrade to "no persistence" rather than crash the room.
 
 // The persisted client state (what `saveProgress` carries, see sanitize.ts, and the client's
-// lobby/state.js). The client also keeps a copy in localStorage for offline play; for a signed-in
-// player this document is the one that follows them across devices.
+// lobby/state.js). This document (in `players` or `guests`) is the only saved copy of a player's
+// progress: the client stores none.
 export interface PlayerDoc {
   _id: string; // Bloxity user id -- see WorldRoom.ts (guests are never saved)
   username?: string; // display name as of the last save
