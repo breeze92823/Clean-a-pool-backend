@@ -68,14 +68,14 @@ describe("server authority", () => {
     __setPlayersForTest(players);
     const room = await colyseus.createRoom<WorldState>("world", {});
     const { c, got } = await join(room, { userId: "u1", username: "Ann" }, players);
-    assert.strictEqual(got.profile.state.coins, 1500);
+    assert.strictEqual(got.profile.state.coins, 0);
 
     c.send("act", { seq: 1, type: "spinPrize", args: { id: "wins5" } });
     c.send("act", { seq: 2, type: "buyTool", args: { id: "starter" } });
     c.send("act", { seq: 3, type: "buyTool", args: { id: "cyclone" } });
     await sleep(800);
-    assert.deepStrictEqual(got.results.map((r) => r.ok), [false, false, false], "starter pack costs more than 1500");
-    assert.strictEqual(got.profile.state.coins, 1500);
+    assert.deepStrictEqual(got.results.map((r) => r.ok), [false, false, false], "a new player has no Coins");
+    assert.strictEqual(got.profile.state.coins, 0);
 
     c.send("act", { seq: 4, type: "chest", args: {} });
     await sleep(800);
@@ -96,7 +96,7 @@ describe("server authority", () => {
     c.send("act", { seq: 1, type: "chest", args: {} });
     await sleep(800);
     const earned = got.profile.state.coins;
-    assert.ok(earned > 1500);
+    assert.ok(earned > 0);
     assert.strictEqual(players.docs.size, 0, "a guest is never among the accounts");
 
     c.send("identify", { userId: "u2", guestId: "guest-abc123" });
@@ -107,7 +107,7 @@ describe("server authority", () => {
     assert.strictEqual((players.docs.get("u2") as any).coins, earned);
 
     const other = await join(room, { userId: "u3", guestId: "guest-abc123" });
-    assert.strictEqual(other.got.profile.state.coins, 1500, "the guest save is used up");
+    assert.strictEqual(other.got.profile.state.coins, 0, "the guest save is used up");
   });
 
   it("charges for a spin pack before adding the spins", async () => {
@@ -117,9 +117,9 @@ describe("server authority", () => {
     const { c, got } = await join(room, { userId: "u1" }, players);
     let spins = 0;
     c.onMessage("spins", (m: any) => (spins = m.spins));
-    c.send("buySpins", { count: 1 }); // 2500 Coins, has 1500
+    c.send("buySpins", { count: 1 }); // 2500 Coins, has none
     await sleep(300);
     assert.strictEqual(spins, 0);
-    assert.strictEqual(got.profile.state.coins, 1500);
+    assert.strictEqual(got.profile.state.coins, 0);
   });
 });
