@@ -8,6 +8,8 @@ export const PFP_MAX_LEN = 512;
 // Presence (presence.ts): the Bloxity avatar JSON relayed for the others to draw, and the pose
 // bounds (|x|, |y|, |z| in m; speed in m/s).
 export const AVATAR_MAX_LEN = 3000;
+// Name-tag badge (`loadout` { badge }): Franchise Level + title text, cosmetic.
+export const BADGE_MAX_LEN = 40;
 export const POSE_BOUNDS = { xy: 5000, speed: 200 };
 
 // Colyseus drops the whole connection for a WebSocket message above this (default 4 KB).
@@ -76,6 +78,9 @@ export const GUEST_ID_PREFIX = "guest-";
 export const PARTY_PADS = 6;
 export const PARTY_SIZE_MAX = 4;
 export const PARTY_LOCATIONS = ["backyard", "kiddie", "bathhouse", "hottub", "hotel", "championship", "olympic", "aquapark", "manor", "frozen", "autumn"] as const;
+// Contract (difficulty) ids a host may pick (client lobby/data.js CONTRACTS). Whether the host has
+// unlocked it is checked by the shared rules when the job starts.
+export const PARTY_CONTRACTS = ["normal", "hard", "expert", "nightmare"] as const;
 export const PARTY_SETUP_MS = 60_000;
 export const PARTY_COUNTDOWN_MS = 15_000;
 export const PARTY_FULL_MS = 5_000;

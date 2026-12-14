@@ -1,6 +1,7 @@
 import { ArraySchema } from "@colyseus/schema";
 import {
   PARTY_AWAY_MS,
+  PARTY_CONTRACTS,
   PARTY_COUNTDOWN_MS,
   PARTY_DEPART_MS,
   PARTY_FULL_MS,
@@ -25,7 +26,7 @@ import { PartyState, type WorldState } from "./rooms/schema/WorldState.js";
 export type PartyPhase = "idle" | "setup" | "forming" | "departing" | "away";
 export type EnterResult = { ok: true; role: "host" | "member" } | { ok: false; reason: "pad" | "busy" | "full" | "friends" };
 export type SetupResult = { ok: true } | { ok: false; reason: "pad" | "host" | "location" | "size" };
-export type Launch = { pad: number; jobId: string; location: string; members: string[] };
+export type Launch = { pad: number; jobId: string; location: string; contract: string; members: string[] };
 
 export const isLocation = (v: unknown): v is string => typeof v === "string" && (PARTY_LOCATIONS as readonly string[]).includes(v);
 
@@ -42,6 +43,7 @@ function reset(p: PartyState) {
   p.phase = "idle";
   p.host = "";
   p.location = "";
+  p.contract = "normal";
   p.size = 0;
   p.friendsOnly = false;
   p.members = new ArraySchema<string>();
@@ -87,7 +89,8 @@ export function enterPad(state: WorldState, sid: string, pad: unknown, now: numb
   return { ok: true, role: "member" };
 }
 
-// The host's choices from the two setup screens: { location, size, friendsOnly }.
+// The host's choices from the setup screens: { location, contract?, size, friendsOnly }. Whether the
+// host has unlocked the contract is the shared rules' call when the job starts.
 export function setupParty(state: WorldState, sid: string, pad: unknown, msg: unknown, now: number, jobId: string): SetupResult {
   const p = padAt(state, pad);
   if (!p) return { ok: false, reason: "pad" };
@@ -97,6 +100,7 @@ export function setupParty(state: WorldState, sid: string, pad: unknown, msg: un
   const size = m.size;
   if (!Number.isInteger(size) || (size as number) < 1 || (size as number) > PARTY_SIZE_MAX) return { ok: false, reason: "size" };
   p.location = m.location;
+  p.contract = typeof m.contract === "string" && (PARTY_CONTRACTS as readonly string[]).includes(m.contract) ? m.contract : "normal";
   p.size = size as number;
   p.friendsOnly = m.friendsOnly === true;
   p.phase = "forming";
@@ -112,7 +116,7 @@ export function tickParties(state: WorldState, now: number): Launch[] {
     if (p.phase === "idle" || now < p.endsAt) continue;
     if (p.phase === "setup") reset(p); // host idled in the menus
     else if (p.phase === "forming") {
-      launched.push({ pad: p.pad, jobId: p.jobId, location: p.location, members: [...p.members] });
+      launched.push({ pad: p.pad, jobId: p.jobId, location: p.location, contract: p.contract, members: [...p.members] });
       p.phase = "departing";
       p.endsAt = now + PARTY_DEPART_MS;
     } else if (p.phase === "departing") {

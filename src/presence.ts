@@ -1,4 +1,4 @@
-import { AVATAR_MAX_LEN, ID_PATTERN, POSE_BOUNDS } from "./constants.js";
+import { AVATAR_MAX_LEN, BADGE_MAX_LEN, ID_PATTERN, POSE_BOUNDS } from "./constants.js";
 import type { PlayerState } from "./rooms/schema/WorldState.js";
 
 // Presence: what the other clients need to draw a player in the world (client remotePlayers.js).
@@ -21,10 +21,13 @@ export function applyPose(p: PlayerState, msg: unknown): void {
   if (finite(m.speed)) p.speed = clamp(m.speed, 0, b.speed);
 }
 
-// `loadout` { pet }: the equipped robot's id ("" = none).
+// `loadout` { pet, badge? }: the equipped robot's id ("" = none) and the name-tag badge (Franchise
+// Level + title; control characters dropped, at most BADGE_MAX_LEN).
 export function applyLoadout(p: PlayerState, msg: unknown): void {
-  const pet = (msg as { pet?: unknown } | null | undefined)?.pet;
+  const m = msg as { pet?: unknown; badge?: unknown } | null | undefined;
+  const pet = m?.pet;
   if (pet === "" || isId(pet)) p.pet = pet;
+  if (typeof m?.badge === "string") p.badge = m.badge.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, BADGE_MAX_LEN);
 }
 
 // `setAvatar` { avatar }: the Bloxity look as an opaque JSON string ("" = default), length-capped.

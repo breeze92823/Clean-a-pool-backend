@@ -1,9 +1,9 @@
 import { Room, Client, CloseCode } from "colyseus";
 import { WorldState, PlayerState } from "./schema/WorldState.js";
-import { DAILY_DAYS, FRIENDS_MAX, ID_PATTERN, SPIN_CAP, SPIN_PACKS, SPIN_WEDGE_BONUS, SPINS_MAX, GUEST_ID_PREFIX, LEADERBOARD_EVERY_MS, NAME_MAX, PFP_MAX_LEN, RECONNECT_SECONDS, ROOM_MAX_CLIENTS } from "../constants.js";
+import { DAILY_DAYS, FRIENDS_MAX, ID_PATTERN, SPIN_CAP, SPIN_PACKS, SPIN_WEDGE_BONUS, SPIN_WEDGES, SPINS_MAX, GUEST_ID_PREFIX, LEADERBOARD_EVERY_MS, NAME_MAX, PFP_MAX_LEN, RECONNECT_SECONDS, ROOM_MAX_CLIENTS } from "../constants.js";
 import { getGuests, getPlayers, type PlayerDoc } from "../db.js";
 import { act, GUEST_PATTERN, loadProfile, saveProfile, type Profile } from "../economy.js";
-import { CLIENT_ACTIONS } from "../shared/rules/rules.js";
+import { classPityDue, CLIENT_ACTIONS, jackpotDue } from "../shared/rules/rules.js";
 import { DAILY_SKIP } from "../shared/lobby/data.js";
 import { accrue, rollClass, rollWedge, spinStateFrom, type SpinState } from "../spin.js";
 import { claimDaily, dailyFields, dailyView, readDaily, rollDaily, skipDaily, type DailyState } from "../daily.js";
@@ -52,7 +52,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   // Launched parties' shared pools (coop.ts): who may relay events to whom.
   private coop = new CoopJobs();
   private coopJobs = new Map<string, string>(); // sessionId -> the co-op job it joined
-  private launched = new Map<string, string>(); // sessionId -> the pool its party set off to
+  private launched = new Map<string, { location: string; contract: string }>(); // sessionId -> the pool (and contract) its party set off to
   // sessionId -> how many identities it has announced, so a slow token check can't apply late.
   private identitySeq = new Map<string, number>();
   // sessionId -> the player's progress (economy.ts), when it can be stored.
@@ -83,7 +83,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const party = this.state.parties.find((p) => p.members.includes(client.sessionId));
       const job = this.coopJobs.get(client.sessionId);
       const partners = job ? Math.max(0, (this.coop.activeJob(job, client.sessionId)?.active.size ?? 1) - 1) : 0;
-      const result = act(profile, msg.type, args, { partyLocation: party?.location || this.launched.get(client.sessionId), partners });
+      const launched = this.launched.get(client.sessionId);
+      const result = act(profile, msg.type, args, {
+        partyLocation: party?.location || launched?.location,
+        partyContract: party?.location ? party.contract : launched?.contract,
+        partners,
+      });
       client.send("actResult", { seq, ok: result !== false, result: result === false ? null : result });
       this.push(client, result === false);
       if (msg.type === "jobFinish" && result && result.kind !== "tutorial" && result.location) void this.cityResult(client, result);
@@ -127,7 +132,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (s.spins < 1) return client.send("spinResult", { ok: false, reason: "none", ...this.spinView(s, now) });
       s.spins--;
       accrue(s, now); // dropping below the cap starts the free-spin clock
-      const wedge = rollWedge();
+      // Bad-luck protection (shared rules): the jackpot is certain once enough spins missed it.
+      const profile = this.profiles.get(client.sessionId);
+      const wedge = profile && jackpotDue(profile.state) ? SPIN_WEDGES.find((w) => w.id === "bubbleBit")! : rollWedge();
       if (wedge.id === "spins8") s.spins = Math.min(SPINS_MAX, s.spins + SPIN_WEDGE_BONUS); // the server owns the count
       this.reward(client, "spinPrize", { id: wedge.id });
       client.send("spinResult", { ok: true, id: wedge.id, ...this.spinView(s, now) });
@@ -192,7 +199,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.push(client, true);
         return client.send("classResult", { ok: false });
       }
-      const id = rollClass().id;
+      // Bad-luck protection (shared rules): All-Rounder is certain on the CLASS_PITY-th roll.
+      const profile = this.profiles.get(client.sessionId);
+      const id = profile && classPityDue(profile.state) ? "allRounder" : rollClass().id;
       this.reward(client, "setClass", { id });
       client.send("classResult", { ok: true, id });
     },
@@ -294,11 +303,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       for (const l of tickParties(this.state, Date.now())) {
         const names = l.members.map((sid) => this.state.players.get(sid)?.username || "Player");
         this.coop.launch(l.jobId, l.location, l.members, Date.now());
-        for (const sid of l.members) this.launched.set(sid, l.location);
+        for (const sid of l.members) this.launched.set(sid, { location: l.location, contract: l.contract });
         for (const sid of l.members) {
           const c = this.clients.find((x) => x.sessionId === sid);
           try {
-            c?.send("partyLaunch", { pad: l.pad, jobId: l.jobId, location: l.location, members: l.members, names });
+            c?.send("partyLaunch", { pad: l.pad, jobId: l.jobId, location: l.location, contract: l.contract, members: l.members, names });
           } catch {
             // Gone meanwhile.
           }

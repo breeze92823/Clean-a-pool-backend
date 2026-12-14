@@ -18,6 +18,7 @@ export const PlayerState = schema(
     emote: t.string().default(""), // "emoteId:startedAtMs", "" = none
     pet: t.string().default(""), // equipped robot id (client lobby/data.js PETS), "" = none
     avatar: t.string().default(""), // Bloxity look JSON { equipped, proportions, skin }, "" = default
+    badge: t.string().default(""), // name-tag badge: Franchise Level + title ("" = none), cosmetic
   },
   "PlayerState",
 );
@@ -30,6 +31,7 @@ export const PartyState = schema(
     phase: t.string().default("idle"), // idle | setup | forming | departing | away
     host: t.string().default(""), // sessionId of the host ("" when idle)
     location: t.string().default(""), // PARTY_LOCATIONS id, "" while the host is choosing
+    contract: t.string().default("normal"), // PARTY_CONTRACTS id (difficulty) the host picked
     size: t.uint8().default(0), // max players the host chose (1..PARTY_SIZE_MAX)
     friendsOnly: t.boolean().default(false),
     members: t.array("string"), // sessionIds on the party, host first
