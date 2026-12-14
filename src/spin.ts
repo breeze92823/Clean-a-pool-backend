@@ -1,4 +1,4 @@
-import { SPIN_CAP, SPIN_EVERY_MS, SPIN_START, SPIN_WEDGES, SPINS_MAX } from "./constants.js";
+import { CLASS_WEIGHTS, SPIN_CAP, SPIN_EVERY_MS, SPIN_START, SPIN_WEDGES, SPINS_MAX } from "./constants.js";
 import { finite, clampInt } from "./sanitize.js";
 
 // The Spin wheel is the one server-authoritative system: the server owns each player's spin count
@@ -39,4 +39,15 @@ export function rollWedge(rand = Math.random()): (typeof SPIN_WEDGES)[number] {
     r -= w.weight;
   }
   return SPIN_WEDGES[SPIN_WEDGES.length - 1];
+}
+
+// A class by weight (CLASS_WEIGHTS), for the class roll. `rand` in [0, 1).
+export function rollClass(rand = Math.random()): (typeof CLASS_WEIGHTS)[number] {
+  const total = CLASS_WEIGHTS.reduce((n, w) => n + w.weight, 0);
+  let r = rand * total;
+  for (const w of CLASS_WEIGHTS) {
+    if (r < w.weight) return w;
+    r -= w.weight;
+  }
+  return CLASS_WEIGHTS[CLASS_WEIGHTS.length - 1];
 }

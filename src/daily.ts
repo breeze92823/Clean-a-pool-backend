@@ -52,3 +52,13 @@ export function dailyView(s: DailyState, now = Date.now()) {
 
 // The doc fields that store it.
 export const dailyFields = (s: DailyState) => ({ dailyDay: s.day, dailyLast: s.last, dailyClaimed: [...s.claimed] });
+
+// Skip Rewards: unlocks the whole calendar and claims every day not yet claimed. Returns the days
+// it claimed (the client grants exactly those; it already paid in Coins).
+export function skipDaily(s: DailyState, days: number): number[] {
+  s.day = days;
+  const got: number[] = [];
+  for (let i = 0; i < days; i++) if (!s.claimed.includes(i)) got.push(i);
+  s.claimed = Array.from({ length: days }, (_, i) => i);
+  return got;
+}

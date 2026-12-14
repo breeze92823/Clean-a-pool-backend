@@ -6,35 +6,40 @@ import { LEADERBOARD_STATS } from "./constants.js";
 // scoped credentials. A local `npm start` normally has no Mongo reachable, so a missing or
 // unreachable URI must degrade to "no persistence" rather than crash the room.
 
-// The persisted client state (what `saveProgress` carries, see sanitize.ts). The client keeps
-// nothing in the browser: this document is the player's only save.
+// The persisted client state (what `saveProgress` carries, see sanitize.ts, and the client's
+// lobby/state.js). The client also keeps a copy in localStorage for offline play; for a signed-in
+// player this document is the one that follows them across devices.
 export interface PlayerDoc {
   _id: string; // Bloxity user id -- see WorldRoom.ts (guests are never saved)
   username?: string; // display name as of the last save
-  trophies?: number; // Wins (the HUD's trophy counter, the shop currency)
-  gems?: number;
-  energy?: number; // lightning (rebirth.js), the race speed
-  rebirths?: number;
-  autoRebirth?: boolean;
-  bestDistance?: number; // personal best race, studs (only ever goes up)
-  playtime?: number; // s with the game visible
-  boats?: string[]; // owned boat ids (client BOATS.list)
-  boat?: string; // the equipped boat (an owned one)
-  engines?: string[]; // owned engine ids (client engine.js ENGINES)
-  engine?: string; // the equipped engine, "" = none
-  partners?: string[]; // owned partner ids (client PARTNER.partners)
-  partner?: string; // the equipped partner, "" = none
-  trails?: string[]; // owned trail ids (client TRAILS.list)
-  trail?: string; // the equipped trail, "" = none
-  pets?: SavedPet[]; // owned pets (client pets.js), at most PETS_MAX
-  petSlots?: number; // pets equipped at once
-  petStorage?: number; // pets owned at most
-  eggsSeen?: string[]; // pet kinds ever hatched (client eggs.js: the NEW! tag)
-  world?: string; // the world the player was in (client worlds.js WORLDS), "" = the start world
-  worldsUnlocked?: string[]; // worlds whose portal requirement was met once (they stay open)
-  giftTime?: number; // Online Gifts clock, s online this round
-  giftsClaimed?: number[]; // GIFTS.list indexes claimed this round
-  potions?: Record<string, number>; // potion id -> count (gifts.js)
+  savedAt?: number; // epoch ms of the client's last save; absent = no progress saved yet
+  coins?: number;
+  wins?: number;
+  tools?: Record<string, boolean>; // owned tool ids
+  gear?: Record<string, string>; // tool group -> equipped tool id
+  starter?: boolean; // Starter Pack bought
+  pets?: Record<string, boolean>; // owned robot ids
+  pet?: string | null; // equipped robot
+  items?: Record<string, number>; // consumables
+  speedUntil?: number; // epoch s a Speed Boost runs until
+  cls?: string; // class id
+  classSpins?: number;
+  classFreeUsed?: boolean;
+  upgrades?: Record<string, number>; // id -> level
+  passes?: Record<string, boolean>; // gamepasses
+  passPremium?: boolean;
+  passXP?: number;
+  passClaimed?: Record<string, boolean>; // "tier_free" / "tier_prem"
+  chestReadyAt?: number; // epoch s
+  stats?: Record<string, number>;
+  day?: string; // YYYY-MM-DD the `daily` counters belong to
+  daily?: Record<string, number | boolean>; // daily task counters + claimed flags
+  achClaimed?: Record<string, boolean>;
+  muted?: { music: boolean; sfx: boolean };
+  pools?: { done: Record<string, boolean>; unlocked: Record<string, boolean> };
+  collection?: Record<string, number>; // pool level finds
+  introSeen?: boolean;
+  tutorialDone?: boolean;
   lastSeen?: number; // epoch ms of the last activity
   // Spin wheel (spin.ts): written only by the server's `spin` handler, never by saveProgress.
   spins?: number; // spins ready to use
@@ -47,16 +52,23 @@ export interface PlayerDoc {
   updatedAt: Date;
 }
 
-// One owned pet: its kind (client PETS.kinds key) and craft tier (index into PETS.tiers).
-export interface SavedPet {
-  kind: string;
-  tier: number;
-  equipped: boolean;
-  locked: boolean;
+// Weekly city leaderboard (cityboard.ts): one doc per (week, player, pool) with the best time and
+// stars, and one per (week, player) with location "" holding the week's star total.
+export interface CityJobDoc {
+  _id: string;
+  week: number; // ms, Monday 00:00 UTC
+  who: string; // user id
+  name: string;
+  location: string; // pool id, "" = the week's total
+  time: number; // best time (s); 0 on totals
+  stars: number; // best stars (pool doc) or the week's sum (total doc)
+  jobs: number;
 }
 
 let client: MongoClient | null = null;
 let players: Collection<PlayerDoc> | null = null;
+let cityJobs: Collection<CityJobDoc> | null = null;
+let guests: Collection<PlayerDoc> | null = null;
 
 export async function connectDb(): Promise<void> {
   const uri = process.env.MONGODB_URI;
@@ -69,21 +81,38 @@ export async function connectDb(): Promise<void> {
     await client.connect();
     // No dbName passed to .db() -- the injected URI already points at this game+channel's database.
     players = client.db().collection<PlayerDoc>("players");
+    guests = client.db().collection<PlayerDoc>("guests"); // signed-out players, never ranked
+    cityJobs = client.db().collection<CityJobDoc>("cityjobs");
+    cityJobs.createIndex({ week: 1 }).catch((err) => console.warn("[db] index on cityjobs.week failed", err));
     console.log("[db] connected to MongoDB");
     // The leaderboards sort and count by these (leaderboard.ts).
-    for (const stat of LEADERBOARD_STATS) {
+    for (const stat of Object.values(LEADERBOARD_STATS)) {
       players.createIndex({ [stat]: -1 }).catch((err) => console.warn(`[db] index on ${stat} failed`, err));
     }
   } catch (err) {
     console.warn("[db] connect failed -- player progress will not persist:", err);
     client = null;
     players = null;
+    guests = null;
+    cityJobs = null;
   }
 }
 
 // Null whenever Mongo is unset/unreachable -- every caller must treat that as "skip persistence".
 export function getPlayers(): Collection<PlayerDoc> | null {
   return players;
+}
+
+export function getGuests(): Collection<PlayerDoc> | null {
+  return guests;
+}
+
+export function __setGuestsForTest(fake: Collection<PlayerDoc> | null): void {
+  guests = fake;
+}
+
+export function getCityJobs(): Collection<CityJobDoc> | null {
+  return cityJobs;
 }
 
 // Test-only seam: exercise the save/load logic against an in-memory fake collection.

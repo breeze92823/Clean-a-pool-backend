@@ -1,8 +1,8 @@
 import { LEADERBOARD_EVERY_MS, LEADERBOARD_SIZE, LEADERBOARD_STATS, type LeaderboardStat } from "./constants.js";
 import { getPlayers } from "./db.js";
 
-// The plaza's four leaderboard boards (client plaza.js): the top LEADERBOARD_SIZE saved players by
-// rebirths, Wins (trophies), Power (energy) and playtime, read from every saved doc. The top lists
+// The plaza's global boards (client plaza.js): the top LEADERBOARD_SIZE saved players by pass XP,
+// dirt cleaned and Coins (LEADERBOARD_STATS), read from every saved doc. The top lists
 // are one shared cache per process (every room reads it), refreshed at most every
 // LEADERBOARD_EVERY_MS; each player's own rank is counted per refresh. Guests are never saved, so
 // they never appear (their rank is null).
@@ -14,7 +14,10 @@ export interface LeaderRow {
 export type Boards = Record<LeaderboardStat, LeaderRow[]>;
 export type Ranks = Record<LeaderboardStat, number | null>;
 
-const empty = (): Boards => Object.fromEntries(LEADERBOARD_STATS.map((s): [string, LeaderRow[]] => [s, []])) as unknown as Boards;
+const STATS = Object.entries(LEADERBOARD_STATS) as [LeaderboardStat, string][];
+const empty = (): Boards => Object.fromEntries(STATS.map(([id]): [string, LeaderRow[]] => [id, []])) as unknown as Boards;
+// A doc's value at a dotted field path ("stats.dirt").
+const valueAt = (doc: unknown, path: string) => Number(path.split(".").reduce<any>((v, k) => v?.[k], doc)) || 0;
 
 let cache: { at: number; boards: Boards } = { at: -Infinity, boards: empty() };
 let inflight: Promise<Boards> | null = null;
@@ -40,13 +43,13 @@ async function readBoards(): Promise<Boards> {
   if (!players) return empty();
   const boards = empty();
   await Promise.all(
-    LEADERBOARD_STATS.map(async (stat) => {
+    STATS.map(async ([id, field]) => {
       const docs = await players
-        .find({ [stat]: { $gt: 0 } }, { projection: { username: 1, [stat]: 1 } })
-        .sort({ [stat]: -1 })
+        .find({ [field]: { $gt: 0 } }, { projection: { username: 1, [field]: 1 } })
+        .sort({ [field]: -1 })
         .limit(LEADERBOARD_SIZE)
         .toArray();
-      boards[stat] = docs.map((d) => ({ name: d.username || "Player", value: Number(d[stat]) || 0 }));
+      boards[id] = docs.map((d) => ({ name: d.username || "Player", value: valueAt(d, field) }));
     }),
   );
   return boards;
@@ -54,17 +57,17 @@ async function readBoards(): Promise<Boards> {
 
 // A saved player's place on each board (1 = top), null when it has no score there or can't be read.
 export async function ranksOf(userId: string): Promise<Ranks> {
-  const ranks = Object.fromEntries(LEADERBOARD_STATS.map((s): [string, null] => [s, null])) as unknown as Ranks;
+  const ranks = Object.fromEntries(STATS.map(([id]): [string, null] => [id, null])) as unknown as Ranks;
   const players = getPlayers();
   if (!userId || !players) return ranks;
   try {
-    const doc = await players.findOne({ _id: userId }, { projection: Object.fromEntries(LEADERBOARD_STATS.map((s): [string, number] => [s, 1])) });
+    const doc = await players.findOne({ _id: userId }, { projection: Object.fromEntries(STATS.map(([, f]): [string, number] => [f, 1])) });
     if (!doc) return ranks;
     await Promise.all(
-      LEADERBOARD_STATS.map(async (stat) => {
-        const v = Number(doc[stat]);
+      STATS.map(async ([id, field]) => {
+        const v = valueAt(doc, field);
         if (!(v > 0)) return;
-        ranks[stat] = (await players.countDocuments({ [stat]: { $gt: v } })) + 1;
+        ranks[id] = (await players.countDocuments({ [field]: { $gt: v } })) + 1;
       }),
     );
   } catch (err) {

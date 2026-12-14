@@ -6,30 +6,44 @@ export const PlayerState = schema(
   {
     username: t.string().default(""), // client-reported Bloxity displayName/username, not validated
     signedIn: t.boolean().default(false), // has a Bloxity id: only signed-in players are saved
-    pfp: t.string().default(""), // Bloxity profile picture URL ("" = none), for the others' racer heads
-    racing: t.boolean().default(false), // in a race right now (`race` message)
-    distance: t.float64().default(0), // this race's distance so far, studs
+    pfp: t.string().default(""), // Bloxity profile picture URL ("" = none)
     // Presence (presence.ts, `pose` / `loadout` / `setAvatar`): what the others draw in the world.
-    x: t.float64().default(0), // feet position in track coordinates (z minus the race scroll)
+    x: t.float64().default(0), // feet position, m
     y: t.float64().default(0),
     z: t.float64().default(0),
-    yaw: t.float32().default(0), // heading, rad (PI = facing the gate)
-    speed: t.float32().default(0), // m/s, for flames and dead reckoning
-    boat: t.string().default(""), // equipped catalog ids (client config.js), "" = none / default
-    engine: t.string().default(""),
-    trail: t.string().default(""),
-    partner: t.string().default(""),
-    pets: t.string().default(""), // equipped pets "kind:tier,kind:tier"
-    world: t.string().default(""), // the world the player is in (client WORLDS id), "" = the start world
+    yaw: t.float32().default(0), // heading, rad
+    speed: t.float32().default(0), // m/s, for the walk animation and dead reckoning
+    userId: t.string().default(""), // Boxity account id ("" = guest)
+    outfitKey: t.string().default(""), // the look Boxity verified ("" = use `avatar`)
+    emote: t.string().default(""), // "emoteId:startedAtMs", "" = none
+    pet: t.string().default(""), // equipped robot id (client lobby/data.js PETS), "" = none
     avatar: t.string().default(""), // Bloxity look JSON { equipped, proportions, skin }, "" = default
   },
   "PlayerState",
 );
 export type PlayerState = SchemaType<typeof PlayerState>;
 
+// One depot party pad (party.ts). Server-authoritative: clients only ask to enter / set up / leave.
+export const PartyState = schema(
+  {
+    pad: t.uint8().default(0), // 0-based pad index
+    phase: t.string().default("idle"), // idle | setup | forming | departing | away
+    host: t.string().default(""), // sessionId of the host ("" when idle)
+    location: t.string().default(""), // PARTY_LOCATIONS id, "" while the host is choosing
+    size: t.uint8().default(0), // max players the host chose (1..PARTY_SIZE_MAX)
+    friendsOnly: t.boolean().default(false),
+    members: t.array("string"), // sessionIds on the party, host first
+    endsAt: t.float64().default(0), // server ms the current phase ends (setup timeout / launch / truck back)
+    jobId: t.string().default(""), // shared id of the launched job (the members' pool level session)
+  },
+  "PartyState",
+);
+export type PartyState = SchemaType<typeof PartyState>;
+
 export const WorldState = schema(
   {
     players: t.map(PlayerState), // keyed by sessionId
+    parties: t.array(PartyState), // PARTY_PADS pads, index = pad
   },
   "WorldState",
 );

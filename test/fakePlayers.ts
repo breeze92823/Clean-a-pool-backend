@@ -4,6 +4,8 @@ import type { PlayerDoc } from "../src/db.js";
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const at = (doc: any, path: string) => path.split(".").reduce((v, k) => v?.[k], doc);
+
 // Just what WorldRoom calls: findOne() and updateOne() (upsert, $set, $max, $setOnInsert), plus the
 // leaderboard's find({ f: { $gt } }).sort({ f: -1 }).limit(n).toArray() and countDocuments({ f: { $gt } }).
 // Reads wait for release(), so a test registers its message handlers before the load answers.
@@ -21,11 +23,11 @@ export function fakePlayers(seed: PlayerDoc[] = []) {
     },
     find(filter: Record<string, { $gt: number }>) {
       const [field, { $gt }] = Object.entries(filter)[0];
-      let rows = [...docs.values()].filter((d: any) => d[field] > $gt);
+      let rows = [...docs.values()].filter((d: any) => at(d, field) > $gt);
       const cursor = {
         sort(by: Record<string, number>) {
           const [f, dir] = Object.entries(by)[0];
-          rows = rows.sort((a: any, b: any) => dir * ((a[f] ?? 0) - (b[f] ?? 0)));
+          rows = rows.sort((a: any, b: any) => dir * ((at(a, f) ?? 0) - (at(b, f) ?? 0)));
           return cursor;
         },
         limit(n: number) {
@@ -38,7 +40,10 @@ export function fakePlayers(seed: PlayerDoc[] = []) {
     },
     async countDocuments(filter: Record<string, { $gt: number }>) {
       const [field, { $gt }] = Object.entries(filter)[0];
-      return [...docs.values()].filter((d: any) => d[field] > $gt).length;
+      return [...docs.values()].filter((d: any) => at(d, field) > $gt).length;
+    },
+    async deleteOne(filter: { _id: string }) {
+      return { deletedCount: docs.delete(filter._id) ? 1 : 0 };
     },
     async updateOne(filter: { _id: string }, update: any, options: any) {
       const existing = docs.get(filter._id);
